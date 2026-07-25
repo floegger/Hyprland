@@ -13,6 +13,7 @@
 #include "../../../pointer/PointerController.hpp"
 #include "../../../managers/EventManager.hpp"
 #include "../../../managers/KeybindManager.hpp"
+#include "../../../managers/OSKManager.hpp"
 #include "../../../managers/input/InputManager.hpp"
 #include "../../../managers/fullscreen/FullscreenController.hpp"
 #include "../../../layout/LayoutManager.hpp"
@@ -1213,7 +1214,6 @@ ActionResult Actions::forceRendererReload() {
 
 // Overview and OSK toggle actions (for touch-native gestures)
 ActionResult Actions::overview() {
-    // Show all windows in the current workspace
     auto focusedMonitor = Desktop::focusState()->monitor();
     if (!focusedMonitor)
         return {};
@@ -1222,15 +1222,9 @@ ActionResult Actions::overview() {
     if (!activeWorkspace)
         return {};
 
-    // Iterate through all windows in the current workspace and ensure they are visible
-    for (auto const& w : State::workspaceState()->workspaces()) {
-        if (w->m_monitor == focusedMonitor && !w->m_isSpecialWorkspace) {
-            if (Fullscreen::controller()->isFullscreen(w, Fullscreen::FSMODE_FULLSCREEN))
-                continue;
-
-            w->updateWindows();
-        }
-    }
+    // Ensure all windows in the active workspace have their rules refreshed.
+    activeWorkspace->updateWindows();
+    activeWorkspace->updateWindowData();
 
     // Focus the first window in the workspace for clarity
     auto firstWindow = activeWorkspace->getFirstWindow();
@@ -1247,10 +1241,10 @@ ActionResult Actions::osKToggle() {
     if (!*P_TOUCH_VKB_ENABLED)
         return {};
 
-    // The actual OSK toggle logic will be implemented by the user using their wvkb fork
-    // This action just provides a hook for touch-native gestures to trigger it
+    if (!g_pOSKManager)
+        return {};
 
-    g_pHyprRenderer->queueInputMethodPopupToggle();
+    g_pOSKManager->toggle();
 
     return {};
 }
@@ -1784,6 +1778,28 @@ ActionResult Actions::moveIntoOrCreateGroup(Math::eDirection dir, std::optional<
         return {};
 
     moveWindowIntoGroupHelper(PWINDOW, PWINDOWINDIR);
+
+    return {};
+}
+
+ActionResult Actions::toggleSwallow(std::optional<PHLWINDOW> window) {
+    auto PWINDOW = xtract(window);
+    if (!PWINDOW)
+        return actionError("No window found", eActionErrorLevel::INFO, eActionErrorCode::NO_TARGET);
+
+    const auto SWALLOWEE = PWINDOW->m_swallowee.lock();
+    if (!SWALLOWEE)
+        return actionError("Window has no swallowee", eActionErrorLevel::INFO, eActionErrorCode::INVALID_STATE);
+
+    if (SWALLOWEE->m_currentlySwallowed) {
+        SWALLOWEE->m_currentlySwallowed = false;
+        SWALLOWEE->setHidden(false);
+        g_layoutManager->newTarget(SWALLOWEE->layoutTarget(), PWINDOW->m_workspace->m_space);
+    } else {
+        SWALLOWEE->m_currentlySwallowed = true;
+        SWALLOWEE->setHidden(true);
+        g_layoutManager->removeTarget(SWALLOWEE->layoutTarget());
+    }
 
     return {};
 }

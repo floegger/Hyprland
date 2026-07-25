@@ -1,21 +1,22 @@
 #include "OSKToggleTouchGesture.hpp"
 
-#include "../../../Compositor.hpp"
-#include "../../../config/shared/actions/ConfigActions.hpp"
+#include "../../../../Compositor.hpp"
+#include "../../../../config/ConfigValue.hpp"
+#include "../../../../config/shared/actions/ConfigActions.hpp"
 
-COSCToggleTouchGesture::COSCToggleTouchGesture() {
-    m_beginListener = g_pTouchGestureManager->gestureBegin.listen([this](const auto& ev) { onGestureBegin(ev); });
+COSKToggleTouchGesture::COSKToggleTouchGesture() {
+    m_tapListener = g_pTouchGestureManager->touchTap.listen([this](const auto& ev) { onTouchTap(ev); });
 }
 
 COSKToggleTouchGesture::~COSKToggleTouchGesture() {
     ;
 }
 
-void COSCToggleTouchGesture::onGestureBegin(const CTouchGestureManager::SGestureEvent& ev) {
-    // Check for configured finger count
-    if (ev.fingers != g_pConfigValue->getConfigValue("touch:gestures:osk_toggle_fingers")->intVal)
+void COSKToggleTouchGesture::onTouchTap(const CTouchGestureManager::SGestureEvent& ev) {
+    static auto POSK_FINGERS = CConfigValue<Config::INTEGER>("touch:gestures:osk_toggle_fingers");
+
+    if (ev.fingers != *POSK_FINGERS)
         return;
 
-    // Dispatch the OSK toggle action using existing infrastructure
-    Config::Actions::osCToggle();
+    Config::Actions::osKToggle();
 }

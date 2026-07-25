@@ -1,21 +1,22 @@
 #include "OverviewTouchGesture.hpp"
 
-#include "../../../Compositor.hpp"
-#include "../../../config/shared/actions/ConfigActions.hpp"
+#include "../../../../Compositor.hpp"
+#include "../../../../config/ConfigValue.hpp"
+#include "../../../../config/shared/actions/ConfigActions.hpp"
 
 COverviewTouchGesture::COverviewTouchGesture() {
-    m_beginListener = g_pTouchGestureManager->gestureBegin.listen([this](const auto& ev) { onGestureBegin(ev); });
+    m_tapListener = g_pTouchGestureManager->touchTap.listen([this](const auto& ev) { onTouchTap(ev); });
 }
 
 COverviewTouchGesture::~COverviewTouchGesture() {
     ;
 }
 
-void COverviewTouchGesture::onGestureBegin(const CTouchGestureManager::SGestureEvent& ev) {
-    // Check for configured finger count
-    if (ev.fingers != g_pConfigValue->getConfigValue("touch:gestures:overview_fingers")->intVal)
+void COverviewTouchGesture::onTouchTap(const CTouchGestureManager::SGestureEvent& ev) {
+    static auto POVERVIEW_FINGERS = CConfigValue<Config::INTEGER>("touch:gestures:overview_fingers");
+
+    if (ev.fingers != *POVERVIEW_FINGERS)
         return;
 
-    // Dispatch the overview action using existing infrastructure
     Config::Actions::overview();
 }

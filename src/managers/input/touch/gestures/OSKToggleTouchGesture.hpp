@@ -1,20 +1,20 @@
 #pragma once
 
-#include "../../TouchGestureManager.hpp"
-#include "../../../helpers/signal/Signal.hpp"
+#include "../TouchGestureManager.hpp"
+#include "../../../../helpers/signal/Signal.hpp"
 
 /*
- * COSCToggleTouchGesture is a touch-native gesture that toggles the on-screen keyboard (OSK).
- * It can be bound to any touch gesture pattern, e.g., 4-finger tap.
+ * COSKToggleTouchGesture is a touch-native gesture that toggles the on-screen keyboard (OSK).
+ * It is triggered by a configured multi-finger tap.
  */
-class COSCToggleTouchGesture {
+class COSKToggleTouchGesture {
   public:
-    COSCToggleTouchGesture();
+    COSKToggleTouchGesture();
     ~COSKToggleTouchGesture();
 
   private:
-    void                onGestureBegin(const CTouchGestureManager::SGestureEvent& ev);
-    CHyprSignalListener m_beginListener;
+    void                onTouchTap(const CTouchGestureManager::SGestureEvent& ev);
+    CHyprSignalListener m_tapListener;
 };
 
-inline UP<COSCToggleTouchGesture> g_pOSCToggleTouchGesture = makeUnique<COSCToggleTouchGesture>();
+inline UP<COSKToggleTouchGesture> g_pOSKToggleTouchGesture = makeUnique<COSKToggleTouchGesture>();

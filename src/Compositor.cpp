@@ -47,6 +47,7 @@
 
 #include "managers/KeybindManager.hpp"
 #include "managers/SessionLockManager.hpp"
+#include "managers/OSKManager.hpp"
 #include "managers/XWaylandManager.hpp"
 
 #include "config/ConfigManager.hpp"
@@ -610,6 +611,7 @@ void CCompositor::cleanup() {
     Notification::overlay().reset();
     Debug::overlay().reset();
     g_pEventManager.reset();
+    g_pOSKManager.reset();
     g_pSessionLockManager.reset();
     g_pHyprRenderer.reset();
     g_pProtocolManager.reset();
@@ -724,6 +726,9 @@ void CCompositor::initManagers(eManagersInitStage stage) {
 
             Log::logger->log(Log::DEBUG, "Creating the InputManager!");
             g_pInputManager = makeUnique<CInputManager>();
+
+            Log::logger->log(Log::DEBUG, "Creating the OSKManager!");
+            g_pOSKManager = makeUnique<COSKManager>();
 
             Log::logger->log(Log::DEBUG, "Creating the XWaylandManager!");
             g_pXWaylandManager = makeUnique<CHyprXWaylandManager>();

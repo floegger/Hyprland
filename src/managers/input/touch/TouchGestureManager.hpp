@@ -73,6 +73,7 @@ class CTouchGestureManager {
         Vector2D   pos;    // logical px current
         Vector2D   prev;   // logical px previous frame
         uint32_t   timeDownMs = 0;
+        bool       didFling   = false; // true once the point has moved enough to no longer be a tap
     };
 
     CTouchGestureManager();
@@ -84,6 +85,11 @@ class CTouchGestureManager {
     bool onTouchUp(const ITouch::SUpEvent& e);
     bool onTouchMove(const ITouch::SMotionEvent& e);
     bool onTouchCancel(const ITouch::SCancelEvent& e);
+
+    // True when all fingers on every monitor have been lifted without
+    // triggering a gesture; emitted as GESTURE_TYPE_TAP with the number
+    // of fingers that participated.
+    CSignalT<SGestureEvent> touchTap;
 
     // True while any gesture is active and touch events should be blocked.
     bool isGestureActive() const;
@@ -123,6 +129,7 @@ class CTouchGestureManager {
         eGestureType                   activeType         = GESTURE_TYPE_NONE;
         eGestureDirection              activeDirection    = GESTURE_DIRECTION_NONE;
         uint32_t                       gestureStartTimeMs = 0;
+        bool                           hadFling           = false; // true if any point moved beyond the tap threshold
         SP<CEventLoopTimer>            longPressTimer;
     };
 
@@ -132,6 +139,8 @@ class CTouchGestureManager {
     void                             startLongPressTimer(SMonitorTouches& t);
     void                             stopLongPressTimer(SMonitorTouches& t);
     void                             onLongPressTimeout(SMonitorTouches& t);
+
+    void                             tryEmitTap(SMonitorTouches& t, uint32_t fingers, uint32_t timeMs, const Vector2D& center);
 
     bool                             tryBeginEdgeSwipe(SMonitorTouches& t, const STouchPoint& first, uint32_t timeMs);
     bool                             tryBeginMultiFingerGesture(SMonitorTouches& t, uint32_t timeMs);

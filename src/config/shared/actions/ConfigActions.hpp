@@ -85,6 +85,16 @@ namespace Config::Actions {
 
     ActionResult osKToggle();
 
+    ActionResult moveCursor(const Vector2D& pos);
+    ActionResult exit();
+    ActionResult forceRendererReload();
+    ActionResult forceIdle(float seconds);
+    ActionResult event(const std::string& data);
+    ActionResult global(const std::string& action);
+    ActionResult dpms(eTogglableAction action, std::optional<PHLMONITOR> mon = std::nullopt);
+    ActionResult layoutMessage(const std::string& msg);
+    ActionResult setSubmap(const std::string& submap);
+
     ActionResult mouse(const std::string& action);
 
     ActionResult lockGroups(eTogglableAction action);
@@ -95,6 +105,8 @@ namespace Config::Actions {
     ActionResult moveWindowOrGroup(Math::eDirection direction, std::optional<PHLWINDOW> window = std::nullopt /* Active */);
     ActionResult denyWindowFromGroup(eTogglableAction action);
     ActionResult moveIntoOrCreateGroup(Math::eDirection dir, std::optional<PHLWINDOW> window = std::nullopt /* Active */);
+
+    ActionResult toggleSwallow(std::optional<PHLWINDOW> window = std::nullopt /* Active */);
 
     ActionResult releaseInputCapture();
 

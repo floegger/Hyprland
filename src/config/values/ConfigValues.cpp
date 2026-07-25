@@ -192,6 +192,8 @@ std::vector<SP<IValue>> Values::getConfigValues() {
         MS<Bool>("general:snap:respect_gaps", "if true, snapping will respect gaps between windows", false),
         MS<Bool>("general:modal_parent_blocking", "if true, parent windows of modals will not be interactive.", true),
         MS<String>("general:locale", "overrides the system locale", ""),
+        MS<Bool>("general:onscreen_keyboard", "enables the on-screen keyboard integration.", false),
+        MS<String>("general:onscreen_keyboard_command", "command to run for the on-screen keyboard. default launches wvkbd in auto mode.", "wvkbd-deskintl --auto"),
 
         /*
          * decoration:

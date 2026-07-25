@@ -1,6 +1,7 @@
 #include "TouchGestureManager.hpp"
 #include "../../../output/Monitor.hpp"
 #include "../../../state/MonitorState.hpp"
+#include "../../../desktop/state/FocusState.hpp"
 #include "../../../managers/SeatManager.hpp"
 #include "../../../managers/eventLoop/EventLoopManager.hpp"
 #include "../../../config/ConfigValue.hpp"
@@ -47,7 +48,9 @@ static PHLMONITOR monitorForTouchEvent(SP<ITouch> device) {
     if (PMONITOR)
         return PMONITOR;
 
-    return nullptr;
+    // Fall back to the currently focused monitor so unbound touch devices
+    // still participate in gesture recognition.
+    return Desktop::focusState()->monitor();
 }
 
 SP<CTouchGestureManager::SMonitorTouches> CTouchGestureManager::getTouchesForMonitor(PHLMONITOR monitor) {
@@ -259,6 +262,7 @@ bool CTouchGestureManager::onTouchDown(const ITouch::SDownEvent& e) {
         point.pos        = TOUCH_COORDS;
         point.prev       = TOUCH_COORDS;
         point.timeDownMs = e.timeMs;
+        point.didFling   = false;
         touches->points.emplace(e.touchID, point);
         updateCentroid(*touches);
 
@@ -279,6 +283,7 @@ bool CTouchGestureManager::onTouchDown(const ITouch::SDownEvent& e) {
     point.pos        = TOUCH_COORDS;
     point.prev       = TOUCH_COORDS;
     point.timeDownMs = e.timeMs;
+    point.didFling   = false;
     touches->points.emplace(e.touchID, point);
 
     const bool wasEmpty = touches->points.size() == 1;
@@ -362,6 +367,10 @@ bool CTouchGestureManager::onTouchMove(const ITouch::SMotionEvent& e) {
         return m_blockOnGesture;
     }
 
+    // Mark the moved point as having flung so a later lift cannot emit a tap.
+    it->second.didFling = true;
+    touches->hadFling   = true;
+
     // Single finger: edge-swipe activation or cancellation of long-press.
     if (touches->points.size() == 1) {
         const auto DELTA = it->second.pos - it->second.start;
@@ -405,6 +414,8 @@ bool CTouchGestureManager::onTouchUp(const ITouch::SUpEvent& e) {
 
         const bool wasActive   = touches->gestureActive;
         const auto fingerCount = touches->points.size();
+        const bool hadFling    = touches->hadFling || it->second.didFling;
+        const auto tapCenter   = touches->centroidCur;
         touches->points.erase(it);
         updateCentroid(*touches);
 
@@ -416,13 +427,33 @@ bool CTouchGestureManager::onTouchUp(const ITouch::SUpEvent& e) {
             ev.center  = touches->centroidCur;
             gestureEnd.emit(ev);
             consumed = true;
+        } else if (touches->points.empty()) {
+            // Last finger lifted without any gesture activating. If no point
+            // moved beyond the tap threshold, emit a tap.
+            if (!hadFling)
+                tryEmitTap(*touches, fingerCount, e.timeMs, tapCenter);
         }
 
         if (touches->points.empty()) {
             stopLongPressTimer(*touches);
             touches->gestureActive = false;
             touches->activeType    = eGestureType::GESTURE_TYPE_NONE;
+            touches->hadFling      = false;
+        } else if (touches->gestureActive) {
+            // Gesture ended implicitly when the last active finger is removed;
+            // reset state so remaining fingers can start a new gesture.
+            touches->gestureActive = false;
+            touches->activeType    = eGestureType::GESTURE_TYPE_NONE;
+
+            // Any still-held points become the new gesture baseline.
+            touches->centroidStart = touches->centroidCur;
+            touches->centroidPrev  = touches->centroidCur;
+            touches->startSpan     = pointsSpan(touches->points, touches->centroidCur);
+            for (auto& [id, p] : touches->points)
+                p.didFling = false;
         }
+
+        m_needsCancel = false;
 
         break;
     }
@@ -458,12 +489,27 @@ bool CTouchGestureManager::onTouchCancel(const ITouch::SCancelEvent& e) {
             stopLongPressTimer(*touches);
             touches->gestureActive = false;
             touches->activeType    = eGestureType::GESTURE_TYPE_NONE;
+            touches->hadFling      = false;
         }
 
+        // Cancelled touch points should never produce a tap.
         break;
     }
 
     return false;
+}
+
+void CTouchGestureManager::tryEmitTap(SMonitorTouches& t, uint32_t fingers, uint32_t timeMs, const Vector2D& center) {
+    if (t.gestureActive || t.hadFling)
+        return;
+
+    SGestureEvent ev;
+    ev.type      = eGestureType::GESTURE_TYPE_TAP;
+    ev.fingers   = fingers;
+    ev.timeMs    = timeMs;
+    ev.center    = center;
+    ev.completed = true;
+    touchTap.emit(ev);
 }
 
 bool CTouchGestureManager::isGestureActive() const {

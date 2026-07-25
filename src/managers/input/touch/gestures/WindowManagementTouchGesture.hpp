@@ -1,15 +1,13 @@
 #pragma once
 
-#include "../../TouchGestureManager.hpp"
-#include "../../../helpers/signal/Signal.hpp"
-#include "../../../config/ConfigValues.hpp"
+#include "../TouchGestureManager.hpp"
+#include "../../../../helpers/signal/Signal.hpp"
 
 /*
- * CWindowManagementTouchGesture handles touch-based window management operations.
+ * CWindowManagementTouchGesture handles touch-based window management swipes.
  * Supports:
- * - Minimize: 3-finger swipe down
- * - Maximize: 3-finger swipe up
- * - Snap: 2-finger pinch for edge snapping
+ * - Swipe down: toggle floating
+ * - Swipe up:   toggle maximized fullscreen
  */
 class CWindowManagementTouchGesture {
   public:
@@ -17,6 +15,8 @@ class CWindowManagementTouchGesture {
     ~CWindowManagementTouchGesture();
 
   private:
-    void                onGestureUpdate(const CTouchGestureManager::SGestureEvent& ev);
-    CHyprSignalListener m_updateListener;
+    void                onGestureEnd(const CTouchGestureManager::SGestureEvent& ev);
+    CHyprSignalListener m_endListener;
 };
+
+inline UP<CWindowManagementTouchGesture> g_pWindowManagementTouchGesture = makeUnique<CWindowManagementTouchGesture>();

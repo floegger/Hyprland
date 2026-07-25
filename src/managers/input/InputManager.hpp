@@ -226,6 +226,7 @@ class CInputManager {
         CHyprSignalListener setCursor;
         CHyprSignalListener overrideChanged;
         CHyprSignalListener touchGestureBegin;
+        CHyprSignalListener touchConfigReload;
     } m_listeners;
 
     bool                 m_cursorImageOverridden = false;

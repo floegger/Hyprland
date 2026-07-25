@@ -111,6 +111,9 @@ CInputManager::CInputManager() {
 
     g_pTouchGestureShim = makeUnique<CTouchGestureShim>();
 
+    g_pTouchGestureManager->reloadConfig();
+    m_listeners.touchConfigReload = Event::bus()->m_events.config.reloaded.listen([this]() { g_pTouchGestureManager->reloadConfig(); });
+
     m_listeners.newVirtualMouse = PROTO::virtualPointer->m_events.newPointer.listen([this](const auto& mouse) {
         newVirtualMouse(mouse);
         updateCapabilities();

@@ -1,8 +1,7 @@
 #pragma once
 
-#include "../../TouchGestureManager.hpp"
-#include "../../../helpers/signal/Signal.hpp"
-#include "../../../config/shared/ConfigValues.hpp"
+#include "../TouchGestureManager.hpp"
+#include "../../../../helpers/signal/Signal.hpp"
 
 /*
  * CWorkspaceSwipeTouchGesture handles workspace switching via touch gestures.
@@ -14,6 +13,8 @@ class CWorkspaceSwipeTouchGesture {
     ~CWorkspaceSwipeTouchGesture();
 
   private:
-    void                onGestureUpdate(const CTouchGestureManager::SGestureEvent& ev);
-    CHyprSignalListener m_updateListener;
+    void                onGestureEnd(const CTouchGestureManager::SGestureEvent& ev);
+    CHyprSignalListener m_endListener;
 };
+
+inline UP<CWorkspaceSwipeTouchGesture> g_pWorkspaceSwipeTouchGesture = makeUnique<CWorkspaceSwipeTouchGesture>();
