@@ -1,5 +1,6 @@
 #include "InputManager.hpp"
 #include "touch/TouchGestureManager.hpp"
+#include "touch/TouchGestureShim.hpp"
 #include "../../Compositor.hpp"
 #include <aquamarine/output/Output.hpp>
 #include <cstdint>
@@ -108,6 +109,8 @@ CInputManager::CInputManager() {
         m_touchData.touchFocusLockSurface.reset();
     });
 
+    g_pTouchGestureShim = makeUnique<CTouchGestureShim>();
+
     m_listeners.newVirtualMouse = PROTO::virtualPointer->m_events.newPointer.listen([this](const auto& mouse) {
         newVirtualMouse(mouse);
         updateCapabilities();
@@ -130,6 +133,8 @@ CInputManager::CInputManager() {
 }
 
 CInputManager::~CInputManager() {
+    g_pTouchGestureShim.reset();
+
     m_constraints.clear();
     m_keyboards.clear();
     m_pointers.clear();
@@ -2024,6 +2029,8 @@ void CInputManager::setTouchDeviceConfigs(SP<ITouch> dev) {
     for (auto const& m : m_touches) {
         setConfig(m);
     }
+
+    g_pTouchGestureManager->reloadConfig();
 }
 
 void CInputManager::setTabletConfigs() {

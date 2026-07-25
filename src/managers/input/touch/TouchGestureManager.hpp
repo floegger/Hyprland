@@ -57,11 +57,13 @@ class CTouchGestureManager {
         eGestureDirection direction = GESTURE_DIRECTION_NONE;
         eEdge             edge      = EDGE_NONE;
         uint32_t          fingers   = 0;
+        uint32_t          timeMs    = 0;
         Vector2D          delta;             // logical px since last update
         Vector2D          center;            // logical px, current centroid
         double            scale     = 1.0;   // for pinch, relative to start
         double            rotation  = 0.0;   // for pinch, degrees
         bool              completed = false; // true for tap/long-press completion
+        bool              cancelled = false; // true if the gesture ended because of touch cancel
     };
 
     struct STouchPoint {
@@ -85,6 +87,12 @@ class CTouchGestureManager {
 
     // True while any gesture is active and touch events should be blocked.
     bool isGestureActive() const;
+
+    // True if touch gesture recognition is enabled.
+    bool enabled() const;
+
+    // Reload values from the config system.
+    void reloadConfig();
 
     // True if the manager has already forwarded some touch points to a client
     // and a gesture has now activated. Call sendCancelEventsToFocused() when
@@ -121,7 +129,7 @@ class CTouchGestureManager {
     SP<SMonitorTouches>              getTouchesForMonitor(PHLMONITOR monitor);
 
     void                             updateCentroid(SMonitorTouches& t);
-    void                             startLongPressTimer(SMonitorTouches& t, uint32_t timeMs);
+    void                             startLongPressTimer(SMonitorTouches& t);
     void                             stopLongPressTimer(SMonitorTouches& t);
     void                             onLongPressTimeout(SMonitorTouches& t);
 
@@ -131,9 +139,11 @@ class CTouchGestureManager {
     eEdge                            edgeFromPosition(const Vector2D& pos, PHLMONITOR monitor) const;
 
     std::vector<SP<SMonitorTouches>> m_monitorTouches;
-    bool                             m_needsCancel = false;
+    bool                             m_enabled        = true;
+    bool                             m_needsCancel    = false;
+    bool                             m_blockOnGesture = true;
 
-    // configuration, to be wired into ConfigValue later
+    // configuration, loaded from config in reloadConfig()
     int   m_edgeMargin       = 10;  // px
     int   m_swipeThreshold   = 30;  // px before a swipe is recognized
     int   m_longPressDelayMs = 400; // ms

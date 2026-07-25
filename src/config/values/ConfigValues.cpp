@@ -412,6 +412,20 @@ std::vector<SP<IValue>> Values::getConfigValues() {
         MS<Bool>("gestures:scrolling:move_snap_to_grid", "When releasing the scroll move gesture, whether it shoud try to snap to the grid.", true),
         MS<Bool>("gestures:scrolling:move_snap_cursor", "When releasing the scroll move gesture, whether it shoud snap the cursor to the newly focused window.", true),
         /*
+         * touch:
+         */
+
+        MS<Bool>("touch:gestures:enabled", "enable touch gesture recognition.", true, {.refresh = Supplementary::REFRESH_INPUT_DEVICES}),
+        MS<Int>("touch:gestures:edge_margin", "distance from screen edge in px to consider a touch down an edge gesture.", 10,
+                {.min = 0, .max = 200, .refresh = Supplementary::REFRESH_INPUT_DEVICES}),
+        MS<Int>("touch:gestures:swipe_threshold", "movement in px required before a multi-finger touch swipe/pinch is recognized.", 30,
+                {.min = 0, .max = 500, .refresh = Supplementary::REFRESH_INPUT_DEVICES}),
+        MS<Int>("touch:gestures:long_press_delay", "time in ms a finger must be held still to trigger a long-press gesture.", 400,
+                {.min = 50, .max = 2000, .refresh = Supplementary::REFRESH_INPUT_DEVICES}),
+        MS<Float>("touch:gestures:sensitivity", "multiplier applied to touch gesture deltas.", 1.0, {.min = 0.1, .max = 5.0, .refresh = Supplementary::REFRESH_INPUT_DEVICES}),
+        MS<Bool>("touch:gestures:block_on_gesture", "if true, all touch events during a gesture are consumed instead of forwarded to clients.", true,
+                 {.refresh = Supplementary::REFRESH_INPUT_DEVICES}),
+        /*
          * group:
          */
 
@@ -721,7 +735,7 @@ std::vector<SP<IValue>> Values::getConfigValues() {
         MS<Bool>("experimental:wp_cm_1_2", "Allow wp-cm-v1 version 2", true),
 
         /*
-		 * input_capture: 
+		 * input_capture:
 		 */
         MS<Bool>("input-capture:capture_modifiers", "If enabled, modifiers are also captured and sent to the program", false),
         MS<Bool>("input-capture:enforce_barriers", "If enabled, throw a wayland error when a invalid barrier is received", true),

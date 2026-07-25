@@ -1,35 +1,49 @@
 #include "TouchGestureManager.hpp"
-#include "../InputManager.hpp"
 #include "../../../output/Monitor.hpp"
 #include "../../../state/MonitorState.hpp"
 #include "../../../managers/SeatManager.hpp"
 #include "../../../managers/eventLoop/EventLoopManager.hpp"
-#include "debug/log/Logger.hpp"
-
-// TODO: replace with ConfigValue once the config namespace is added.
-// static auto PEDGEMARGIN     = CConfigValue<Config::INTEGER>("touch:edge_margin");
-// static auto PSWIPETHRESHOLD = CConfigValue<Config::INTEGER>("touch:swipe_threshold");
-// static auto PLONGPRESSDELAY = CConfigValue<Config::INTEGER>("touch:long_press_delay");
-// static auto PSENSITIVITY    = CConfigValue<Config::FLOAT>("touch:sensitivity");
+#include "../../../config/ConfigValue.hpp"
+#include "../../../helpers/time/Time.hpp"
 
 CTouchGestureManager::CTouchGestureManager() {
     ;
 }
 
 CTouchGestureManager::~CTouchGestureManager() {
+    // Cancel any outstanding long-press timers. Do not touch the event loop
+    // manager here because it may already be destroyed during global teardown.
     for (auto& t : m_monitorTouches) {
-        if (t->longPressTimer) {
+        if (t->longPressTimer)
             t->longPressTimer->cancel();
-            g_pEventLoopManager->removeTimer(t->longPressTimer);
-        }
     }
+}
+
+void CTouchGestureManager::reloadConfig() {
+    static auto PGESTURES_ENABLED = CConfigValue<Config::BOOL>("touch:gestures:enabled");
+    static auto PEDGEMARGIN       = CConfigValue<Config::INTEGER>("touch:gestures:edge_margin");
+    static auto PSWIPETHRESHOLD   = CConfigValue<Config::INTEGER>("touch:gestures:swipe_threshold");
+    static auto PLONGPRESSDELAY   = CConfigValue<Config::INTEGER>("touch:gestures:long_press_delay");
+    static auto PSENSITIVITY      = CConfigValue<Config::FLOAT>("touch:gestures:sensitivity");
+    static auto PBLOCKONGESTURE   = CConfigValue<Config::BOOL>("touch:gestures:block_on_gesture");
+
+    m_enabled          = *PGESTURES_ENABLED;
+    m_edgeMargin       = *PEDGEMARGIN;
+    m_swipeThreshold   = *PSWIPETHRESHOLD;
+    m_longPressDelayMs = *PLONGPRESSDELAY;
+    m_sensitivity      = *PSENSITIVITY;
+    m_blockOnGesture   = *PBLOCKONGESTURE;
+}
+
+bool CTouchGestureManager::enabled() const {
+    return m_enabled;
 }
 
 static PHLMONITOR monitorForTouchEvent(SP<ITouch> device) {
     if (!device)
         return nullptr;
 
-    const auto PMONITOR = State::monitorState()->query().name(!device->m_boundOutput.empty() ? device->m_boundOutput : "").run();
+    auto PMONITOR = State::monitorState()->query().name(!device->m_boundOutput.empty() ? device->m_boundOutput : "").run();
     if (PMONITOR)
         return PMONITOR;
 
@@ -101,18 +115,16 @@ static double pointsSpan(const std::map<int32_t, CTouchGestureManager::STouchPoi
     return sum / points.size();
 }
 
-void CTouchGestureManager::startLongPressTimer(SMonitorTouches& t, uint32_t timeMs) {
+void CTouchGestureManager::startLongPressTimer(SMonitorTouches& t) {
     if (t.longPressTimer)
         return;
-
-    (void)timeMs;
 
     // The SMonitorTouches object lives on the heap inside m_monitorTouches and
     // is never moved or destroyed while the timer may fire, because the timer
     // is cancelled when the last touch point leaves. A raw pointer is safe
     // here for the same reason timers in other managers use raw this-pointers.
     t.longPressTimer = makeShared<CEventLoopTimer>(
-        std::chrono::milliseconds(m_longPressDelayMs),
+        std::optional<Time::steady_dur>{std::chrono::milliseconds(m_longPressDelayMs)},
         [this](SP<CEventLoopTimer> self, void* data) {
             const auto touches = static_cast<SMonitorTouches*>(data);
             onLongPressTimeout(*touches);
@@ -148,15 +160,17 @@ void CTouchGestureManager::onLongPressTimeout(SMonitorTouches& t) {
     SGestureEvent ev;
     ev.type      = eGestureType::GESTURE_TYPE_LONG_PRESS;
     ev.fingers   = t.points.size();
+    ev.timeMs    = Time::millis(Time::steadyNow());
     ev.center    = t.centroidCur;
     ev.completed = true;
 
-    gestureBegin.emit(ev);
-
+    // The down event was forwarded to the client; cancel it before emitting
+    // the gesture so listeners can clear their touch focus.
     m_needsCancel = true;
+    gestureBegin.emit(ev);
 }
 
-bool CTouchGestureManager::tryBeginEdgeSwipe(SMonitorTouches& t, const STouchPoint& first, uint32_t timeMs) {
+bool CTouchGestureManager::tryBeginEdgeSwipe(SMonitorTouches& t, const STouchPoint& first, uint32_t gestureTimeMs) {
     const auto EDGE = edgeFromPosition(first.start, t.monitor.lock());
     if (EDGE == eEdge::EDGE_NONE)
         return false;
@@ -164,19 +178,20 @@ bool CTouchGestureManager::tryBeginEdgeSwipe(SMonitorTouches& t, const STouchPoi
     t.gestureActive      = true;
     t.activeType         = eGestureType::GESTURE_TYPE_EDGE_SWIPE;
     t.activeDirection    = eGestureDirection::GESTURE_DIRECTION_NONE;
-    t.gestureStartTimeMs = timeMs;
+    t.gestureStartTimeMs = gestureTimeMs;
 
     SGestureEvent ev;
     ev.type    = eGestureType::GESTURE_TYPE_EDGE_SWIPE;
     ev.edge    = EDGE;
     ev.fingers = t.points.size();
+    ev.timeMs  = gestureTimeMs;
     ev.center  = t.centroidCur;
 
     gestureBegin.emit(ev);
     return true;
 }
 
-bool CTouchGestureManager::tryBeginMultiFingerGesture(SMonitorTouches& t, uint32_t timeMs) {
+bool CTouchGestureManager::tryBeginMultiFingerGesture(SMonitorTouches& t, uint32_t gestureTimeMs) {
     if (t.points.size() < 2)
         return false;
 
@@ -193,12 +208,13 @@ bool CTouchGestureManager::tryBeginMultiFingerGesture(SMonitorTouches& t, uint32
         t.gestureActive      = true;
         t.activeType         = eGestureType::GESTURE_TYPE_PINCH;
         t.activeDirection    = curSpan > t.startSpan ? eGestureDirection::GESTURE_DIRECTION_PINCH_OUT : eGestureDirection::GESTURE_DIRECTION_PINCH_IN;
-        t.gestureStartTimeMs = timeMs;
+        t.gestureStartTimeMs = gestureTimeMs;
 
         SGestureEvent ev;
         ev.type      = eGestureType::GESTURE_TYPE_PINCH;
         ev.direction = t.activeDirection;
         ev.fingers   = t.points.size();
+        ev.timeMs    = gestureTimeMs;
         ev.center    = t.centroidCur;
         ev.scale     = t.startSpan > 0.0 ? curSpan / t.startSpan : 1.0;
         gestureBegin.emit(ev);
@@ -208,19 +224,23 @@ bool CTouchGestureManager::tryBeginMultiFingerGesture(SMonitorTouches& t, uint32
     t.gestureActive      = true;
     t.activeType         = eGestureType::GESTURE_TYPE_SWIPE;
     t.activeDirection    = directionFromDelta(DELTA);
-    t.gestureStartTimeMs = timeMs;
+    t.gestureStartTimeMs = gestureTimeMs;
 
     SGestureEvent ev;
     ev.type      = eGestureType::GESTURE_TYPE_SWIPE;
     ev.direction = t.activeDirection;
     ev.fingers   = t.points.size();
+    ev.timeMs    = gestureTimeMs;
     ev.center    = t.centroidCur;
-    ev.delta     = DELTA;
+    ev.delta     = DELTA * m_sensitivity;
     gestureBegin.emit(ev);
     return true;
 }
 
 bool CTouchGestureManager::onTouchDown(const ITouch::SDownEvent& e) {
+    if (!enabled())
+        return false;
+
     const auto PMONITOR = monitorForTouchEvent(e.device);
     if (!PMONITOR)
         return false;
@@ -245,6 +265,7 @@ bool CTouchGestureManager::onTouchDown(const ITouch::SDownEvent& e) {
         SGestureEvent ev;
         ev.type    = touches->activeType;
         ev.fingers = touches->points.size();
+        ev.timeMs  = e.timeMs;
         ev.center  = touches->centroidCur;
         gestureUpdate.emit(ev);
         return true;
@@ -268,15 +289,11 @@ bool CTouchGestureManager::onTouchDown(const ITouch::SDownEvent& e) {
         touches->centroidPrev  = touches->centroidCur;
         touches->startSpan     = 0.0;
 
-        // Single-finger edge down: consume immediately as a gesture candidate.
-        if (edgeFromPosition(TOUCH_COORDS, PMONITOR) != eEdge::EDGE_NONE) {
-            if (tryBeginEdgeSwipe(*touches, point, e.timeMs))
-                return true;
-        }
-
-        // Single-finger non-edge: start long-press timer and let the app see
-        // the down event.
-        startLongPressTimer(*touches, e.timeMs);
+        // Single-finger down is not consumed yet. We wait for onTouchMove to
+        // decide whether this is an edge swipe, or for the long-press timer to
+        // fire. This keeps simple taps and the legacy edge workspace swipe
+        // working until gesture actions are fully wired in.
+        startLongPressTimer(*touches);
         return false;
     }
 
@@ -296,6 +313,9 @@ bool CTouchGestureManager::onTouchDown(const ITouch::SDownEvent& e) {
 }
 
 bool CTouchGestureManager::onTouchMove(const ITouch::SMotionEvent& e) {
+    if (!enabled())
+        return false;
+
     // Find the monitor by the stored device for this touch ID.
     SP<SMonitorTouches> touches;
     for (const auto& t : m_monitorTouches) {
@@ -329,8 +349,9 @@ bool CTouchGestureManager::onTouchMove(const ITouch::SMotionEvent& e) {
         SGestureEvent ev;
         ev.type    = touches->activeType;
         ev.fingers = touches->points.size();
+        ev.timeMs  = e.timeMs;
         ev.center  = touches->centroidCur;
-        ev.delta   = touches->centroidCur - PREV_CENTROID;
+        ev.delta   = (touches->centroidCur - PREV_CENTROID) * m_sensitivity;
 
         if (touches->activeType == eGestureType::GESTURE_TYPE_PINCH) {
             const auto curSpan = pointsSpan(touches->points, touches->centroidCur);
@@ -338,31 +359,43 @@ bool CTouchGestureManager::onTouchMove(const ITouch::SMotionEvent& e) {
         }
 
         gestureUpdate.emit(ev);
-        return true;
+        return m_blockOnGesture;
     }
 
-    // Single finger: edge-swipe activation from a non-edge down is not
-    // possible (the down was already passed through), but long-press may
-    // still fire via timer. Movement cancels the long-press candidate.
+    // Single finger: edge-swipe activation or cancellation of long-press.
     if (touches->points.size() == 1) {
         const auto DELTA = it->second.pos - it->second.start;
-        if (std::abs(DELTA.x) >= m_swipeThreshold || std::abs(DELTA.y) >= m_swipeThreshold)
+
+        if (std::abs(DELTA.x) >= m_swipeThreshold || std::abs(DELTA.y) >= m_swipeThreshold) {
             stopLongPressTimer(*touches);
+
+            // The down was forwarded to the client; cancel it if a gesture
+            // activates.
+            m_needsCancel = true;
+            if (tryBeginEdgeSwipe(*touches, it->second, e.timeMs))
+                return true;
+
+            m_needsCancel = false;
+        }
 
         return false;
     }
 
-    // Multi-finger: attempt to start a compositor gesture.
-    if (!tryBeginMultiFingerGesture(*touches, e.timeMs))
-        return false;
-
-    // The gesture just activated after some touch points were forwarded to a
-    // client. The caller must send wl_touch.cancel and clear its touch focus.
+    // The multi-finger downs were forwarded to the client; cancel them if a
+    // gesture activates.
     m_needsCancel = true;
+    if (!tryBeginMultiFingerGesture(*touches, e.timeMs)) {
+        m_needsCancel = false;
+        return false;
+    }
+
     return true;
 }
 
 bool CTouchGestureManager::onTouchUp(const ITouch::SUpEvent& e) {
+    if (!enabled())
+        return false;
+
     bool consumed = false;
 
     for (const auto& touches : m_monitorTouches) {
@@ -370,14 +403,16 @@ bool CTouchGestureManager::onTouchUp(const ITouch::SUpEvent& e) {
         if (it == touches->points.end())
             continue;
 
-        const bool wasActive = touches->gestureActive;
+        const bool wasActive   = touches->gestureActive;
+        const auto fingerCount = touches->points.size();
         touches->points.erase(it);
         updateCentroid(*touches);
 
         if (wasActive) {
             SGestureEvent ev;
             ev.type    = touches->activeType;
-            ev.fingers = touches->points.size();
+            ev.fingers = fingerCount;
+            ev.timeMs  = e.timeMs;
             ev.center  = touches->centroidCur;
             gestureEnd.emit(ev);
             consumed = true;
@@ -396,21 +431,26 @@ bool CTouchGestureManager::onTouchUp(const ITouch::SUpEvent& e) {
 }
 
 bool CTouchGestureManager::onTouchCancel(const ITouch::SCancelEvent& e) {
+    if (!enabled())
+        return false;
+
     for (const auto& touches : m_monitorTouches) {
         auto it = touches->points.find(e.touchID);
         if (it == touches->points.end())
             continue;
 
-        const bool wasActive = touches->gestureActive;
+        const bool wasActive   = touches->gestureActive;
+        const auto fingerCount = touches->points.size();
         touches->points.erase(it);
         updateCentroid(*touches);
 
         if (wasActive) {
             SGestureEvent ev;
             ev.type      = touches->activeType;
-            ev.fingers   = touches->points.size();
+            ev.fingers   = fingerCount;
+            ev.timeMs    = e.timeMs;
             ev.center    = touches->centroidCur;
-            ev.completed = false;
+            ev.cancelled = true;
             gestureEnd.emit(ev);
         }
 
@@ -427,10 +467,7 @@ bool CTouchGestureManager::onTouchCancel(const ITouch::SCancelEvent& e) {
 }
 
 bool CTouchGestureManager::isGestureActive() const {
-    for (const auto& t : m_monitorTouches)
-        if (t->gestureActive)
-            return true;
-    return false;
+    return std::ranges::any_of(m_monitorTouches, [](const auto& t) { return t->gestureActive; });
 }
 
 bool CTouchGestureManager::needsCancel() const {
