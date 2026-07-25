@@ -13,6 +13,7 @@
 #include "../../protocols/core/DataDevice.hpp"
 #include "debug/log/Logger.hpp"
 #include "UnifiedWorkspaceSwipeGesture.hpp"
+#include "touch/TouchGestureManager.hpp"
 
 void CInputManager::onTouchDown(ITouch::SDownEvent e) {
     m_lastInputTouch = true;
@@ -49,6 +50,9 @@ void CInputManager::onTouchDown(ITouch::SDownEvent e) {
         g_pInputManager->processMouseDownKill(e);
         return;
     }
+
+    if (g_pTouchGestureManager->onTouchDown(e))
+        return;
 
     // Don't propagate new touches when a workspace swipe is in progress.
     if (g_pUnifiedWorkspaceSwipe->isGestureInProgress()) {
@@ -125,6 +129,9 @@ void CInputManager::onTouchUp(ITouch::SUpEvent e) {
     if (info.cancelled)
         return;
 
+    if (g_pTouchGestureManager->onTouchUp(e))
+        return;
+
     if (g_pUnifiedWorkspaceSwipe->isGestureInProgress()) {
         // If there was a swipe from this finger, end it.
         if (e.touchID == g_pUnifiedWorkspaceSwipe->m_touchID)
@@ -151,6 +158,19 @@ void CInputManager::onTouchMove(ITouch::SMotionEvent e) {
     Event::bus()->m_events.input.touch.motion.emit(e, info);
     if (info.cancelled)
         return;
+
+    if (g_pTouchGestureManager->onTouchMove(e)) {
+        if (g_pTouchGestureManager->needsCancel()) {
+            g_pTouchGestureManager->sendCancelEventsToFocused();
+            // Clear the client touch focus so no further motion/up events are
+            // sent to the surface that was touched before the gesture activated.
+            m_touchData.touchFocusSurface.reset();
+            m_touchData.touchFocusWindow.reset();
+            m_touchData.touchFocusLS.reset();
+            m_touchData.touchFocusLockSurface.reset();
+        }
+        return;
+    }
 
     if (g_pUnifiedWorkspaceSwipe->isGestureInProgress()) {
         // Do nothing if this is using a different finger.

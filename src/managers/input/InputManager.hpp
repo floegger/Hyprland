@@ -225,6 +225,7 @@ class CInputManager {
         CHyprSignalListener newVirtualMouse;
         CHyprSignalListener setCursor;
         CHyprSignalListener overrideChanged;
+        CHyprSignalListener touchGestureBegin;
     } m_listeners;
 
     bool                 m_cursorImageOverridden = false;

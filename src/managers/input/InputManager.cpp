@@ -1,4 +1,5 @@
 #include "InputManager.hpp"
+#include "touch/TouchGestureManager.hpp"
 #include "../../Compositor.hpp"
 #include <aquamarine/output/Output.hpp>
 #include <cstdint>
@@ -89,6 +90,22 @@ CInputManager::CInputManager() {
     m_listeners.newVirtualKeyboard = PROTO::virtualKeyboard->m_events.newKeyboard.listen([this](const auto& keyboard) {
         newVirtualKeyboard(keyboard);
         updateCapabilities();
+    });
+
+    m_listeners.touchGestureBegin = g_pTouchGestureManager->gestureBegin.listen([this](const auto& ev) {
+        (void)ev;
+
+        if (!g_pTouchGestureManager->needsCancel())
+            return;
+
+        g_pTouchGestureManager->sendCancelEventsToFocused();
+
+        // Clear client touch focus so no further motion/up events are sent
+        // to the surface that was touched before the gesture activated.
+        m_touchData.touchFocusSurface.reset();
+        m_touchData.touchFocusWindow.reset();
+        m_touchData.touchFocusLS.reset();
+        m_touchData.touchFocusLockSurface.reset();
     });
 
     m_listeners.newVirtualMouse = PROTO::virtualPointer->m_events.newPointer.listen([this](const auto& mouse) {
