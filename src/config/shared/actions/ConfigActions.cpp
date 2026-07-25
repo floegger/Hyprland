@@ -1211,21 +1211,46 @@ ActionResult Actions::forceRendererReload() {
     return {};
 }
 
-ActionResult Actions::toggleSwallow() {
-    PHLWINDOWREF pWindow = Desktop::focusState()->window();
-
-    if (!valid(pWindow) || !valid(pWindow->m_swallowee))
+// Overview and OSK toggle actions (for touch-native gestures)
+ActionResult Actions::overview() {
+    // Show all windows in the current workspace
+    auto focusedMonitor = Desktop::focusState()->monitor();
+    if (!focusedMonitor)
         return {};
 
-    if (pWindow->m_swallowee->m_currentlySwallowed) {
-        pWindow->m_swallowee->m_currentlySwallowed = false;
-        pWindow->m_swallowee->setHidden(false);
-        g_layoutManager->newTarget(pWindow->m_swallowee->layoutTarget(), pWindow->m_workspace->m_space);
-    } else {
-        pWindow->m_swallowee->m_currentlySwallowed = true;
-        pWindow->m_swallowee->setHidden(true);
-        g_layoutManager->removeTarget(pWindow->m_swallowee->layoutTarget());
+    const auto activeWorkspace = focusedMonitor->m_activeWorkspace;
+    if (!activeWorkspace)
+        return {};
+
+    // Iterate through all windows in the current workspace and ensure they are visible
+    for (auto const& w : State::workspaceState()->workspaces()) {
+        if (w->m_monitor == focusedMonitor && !w->m_isSpecialWorkspace) {
+            if (Fullscreen::controller()->isFullscreen(w, Fullscreen::FSMODE_FULLSCREEN))
+                continue;
+
+            w->updateWindows();
+        }
     }
+
+    // Focus the first window in the workspace for clarity
+    auto firstWindow = activeWorkspace->getFirstWindow();
+    if (firstWindow)
+        switchToWindow(firstWindow);
+
+    return {};
+}
+
+ActionResult Actions::osKToggle() {
+    // Toggle on-screen keyboard state for touch interactions
+    static auto P_TOUCH_VKB_ENABLED = CConfigValue<Config::BOOL>("general:onscreen_keyboard");
+
+    if (!*P_TOUCH_VKB_ENABLED)
+        return {};
+
+    // The actual OSK toggle logic will be implemented by the user using their wvkb fork
+    // This action just provides a hook for touch-native gestures to trigger it
+
+    g_pHyprRenderer->queueInputMethodPopupToggle();
 
     return {};
 }

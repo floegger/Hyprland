@@ -425,6 +425,11 @@ std::vector<SP<IValue>> Values::getConfigValues() {
         MS<Float>("touch:gestures:sensitivity", "multiplier applied to touch gesture deltas.", 1.0, {.min = 0.1, .max = 5.0, .refresh = Supplementary::REFRESH_INPUT_DEVICES}),
         MS<Bool>("touch:gestures:block_on_gesture", "if true, all touch events during a gesture are consumed instead of forwarded to clients.", true,
                  {.refresh = Supplementary::REFRESH_INPUT_DEVICES}),
+        MS<Int>("touch:gestures:overview_fingers", "finger count required for overview/Expose gesture", 3, {.min = 2, .max = 5, .refresh = Supplementary::REFRESH_INPUT_DEVICES}),
+        MS<Int>("touch:gestures:osk_toggle_fingers", "finger count required for OSK toggle gesture", 4, {.min = 2, .max = 5, .refresh = Supplementary::REFRESH_INPUT_DEVICES}),
+        MS<Bool>("touch:gestures:workspace_swipe_enabled", "enable workspace switching via touch swipe gestures", true, {.refresh = Supplementary::REFRESH_INPUT_DEVICES}),
+        MS<Int>("touch:gestures:window_management_fingers", "finger count required for window management gestures (minimize/maximize)", 3,
+                {.min = 2, .max = 4, .refresh = Supplementary::REFRESH_INPUT_DEVICES}),
         /*
          * group:
          */

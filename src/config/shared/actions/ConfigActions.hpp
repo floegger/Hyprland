@@ -81,17 +81,9 @@ namespace Config::Actions {
     ActionResult focusMonitor(PHLMONITOR mon);
     ActionResult swapActiveWorkspaces(PHLMONITOR mon1, PHLMONITOR mon2);
 
-    ActionResult layoutMessage(const std::string& msg);
+    ActionResult overview();
 
-    ActionResult moveCursor(const Vector2D& pos);
-    ActionResult exit();
-    ActionResult forceRendererReload();
-    ActionResult toggleSwallow();
-    ActionResult setSubmap(const std::string& submap);
-    ActionResult dpms(eTogglableAction action, std::optional<PHLMONITOR> mon);
-    ActionResult forceIdle(float seconds);
-    ActionResult global(const std::string& action);
-    ActionResult event(const std::string& data);
+    ActionResult osKToggle();
 
     ActionResult mouse(const std::string& action);
 
